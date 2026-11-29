@@ -75,7 +75,8 @@ function textTable() {
             :version      => ["Version",               "Version",                 "Wersja"],
             :podFw        => ["Pod firmware $1$",      "Pod-Firmware $1$",        "Firmware czujnika $1$"],
             :podMem       => ["Pod $1$% full: sync phone", "Pod $1$% voll: Handy-Sync", "Pamięć $1$%: synch. telefon"],
-            :undoOffline  => ["Pod not connected",     "Pod nicht verbunden",     "Czujnik niepołączony"]
+            :undoOffline  => ["Pod not connected",     "Pod nicht verbunden",     "Czujnik niepołączony"],
+            :newSess      => ["New session",           "Neue Einheit",            "Nowy trening"]
         };
     }
     return gTexts;

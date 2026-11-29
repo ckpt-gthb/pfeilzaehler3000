@@ -5,7 +5,7 @@
 //   DOWN     start a new end now
 //   UP       delete the last arrow (asks first)
 //   hold UP  settings: arrows per end, new end after, big number, time to sunset, scoring, score
-//            design, target face, score last end, mounting point, language, different pod
+//            design, target face, score last end, new session, mounting point, language, different pod
 // The touchscreen does nothing on the main screen, so a touch can't start a recording or change
 // anything by accident – except a long touch, which opens the score entry for the last end.
 // On the score entry, touch is used (numpad, dial or PiMalDaumen face).
@@ -181,6 +181,7 @@ function openSettings() {
     m.addItem(new WatchUi.MenuItem(tr(:design), designName(pod.scoreDesign), :design, null));
     m.addItem(new WatchUi.MenuItem(tr(:faceL), faceName(pod.face), :face, null));
     m.addItem(new WatchUi.MenuItem(tr(:scoreLast), null, :scoreNow, null));
+    m.addItem(new WatchUi.MenuItem(tr(:newSess), null, :newSess, null));
     m.addItem(new WatchUi.MenuItem(tr(:mounting), mountName(pod.mount), :mount, null));
     m.addItem(new WatchUi.MenuItem(tr(:language), langName(pod.langPref), :lang, null));
     m.addItem(new WatchUi.MenuItem(tr(:otherPod), pod.podLabel(), :forget, null));
@@ -224,6 +225,9 @@ class SettingsDelegate extends WatchUi.Menu2InputDelegate {
             }
             WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);   // leave the settings, then open the score entry
             pod.openScoring(false);
+        } else if (id == :newSess) {
+            WatchUi.popView(WatchUi.SLIDE_IMMEDIATE);   // back to the main screen, counting from zero
+            pod.newSession();
         } else if (id == :sunset) {
             pod.setShowSunset((item as WatchUi.ToggleMenuItem).isEnabled());
         } else if (id == :forget) {

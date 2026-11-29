@@ -1,4 +1,4 @@
-# Bluetooth interface (pod firmware 2.0 to 2.3.2)
+# Bluetooth interface (pod firmware 2.0 to 2.4)
 
 The pod is a Bluetooth Low Energy peripheral named `PfeilZaehler3000-XXXX`, where `XXXX` is the
 pod ID: the two lowest bytes of its Bluetooth address in hex (firmware 1.5 and older: just
@@ -38,9 +38,10 @@ main loop, a few milliseconds after the write.
 | 8 | u16 | battery voltage (mV) |
 | 10 | u8 | memory used (%) |
 | 11 | u8 | flags: bit0 clock set since start, bit1 awake, bit2 (2.2) bow resting: turning slower than 1.5 °/s for 4 s, at least 4 s after the last arrow (e.g. on the stand) |
-| 12 | u8 | firmware version (23 = 2.3 and 2.3.x, 123 = debug build of 2.3; 22 / 122 = 2.2; 21 / 121 = 2.1; 20 / 120 = 2.0) |
+| 12 | u8 | firmware version (24 = 2.4, 124 = debug build of 2.4; 23 = 2.3 and 2.3.x, 123 = debug build of 2.3; 22 / 122 = 2.2; 21 / 121 = 2.1; 20 / 120 = 2.0) |
 | 13 | u8 | (2.3.1) third digit of the firmware version (1 = 2.3.1) |
-| 14 | 6 bytes | reserved, 0 |
+| 14 | u32 | (2.4) time of the last session mark (`08`), 0 = none since the last restart or memory clear |
+| 18 | 2 bytes | reserved, 0 |
 
 Memory used counts records and shot details together. Notified after every record, deletion, end
 mark, wake-up and power-saving switch.
@@ -69,13 +70,14 @@ Notified together with INFO.
 | `05` 00 00 00 00 | Delete the newest arrow that is not deleted |
 | `06` 00 00 00 00 | Reset the today/week/month counters |
 | `07` u32 time | Store an end mark ("new end") with this time |
+| `08` u32 time | (2.4) Store a session mark ("new session") with this time; it ends the end too |
 | `09` 00 00 00 00 | Calibration step 1: the bow is upright, the arrow level; roll angle = cant 0, Z angle = bow angle 0 |
 | `0A` 00 00 00 00 | Calibration step 2: the arrow points at the ground; the pod finds its mounting point |
 | `0E` 00 00 00 00 | (2.2) Calibration step 3: the bow is tilted far to the side; the pod works out how the ADXL375 sits relative to the other sensor (needed for the bow push) |
 | `0B` u32 start, 3 bytes values, u8 part — or u32 start, 3 bytes values, 12 bytes positions | (2.2) End score, see below |
 | `0F` u32 index | (2.3.2) Continue the numbering from `index`: the records on the pod get the numbers `index`, `index`+1, …; only accepted if `index` is higher than the current total |
 
-Commands 04–07, 09–0B, 0E and 0F are processed in the main loop, up to 8 can be queued (20 bytes each).
+Commands 04–08, 09–0B, 0E and 0F are processed in the main loop, up to 8 can be queued (20 bytes each).
 
 **Calibration steps (`09`, `0A`, `0E`), 2.3.2.** The pod first waits until the bow has been still for
 1 s (every gyro reading of that second within 8 °/s of their average), at most 4 s, then averages
@@ -149,6 +151,9 @@ Record (8 bytes):
 End score record (bit5): offset 0 = start of the end, offsets 4–6 = the 6 value nibbles of command
 `0B`, bits 0–1 of the flags = part. Hit positions (bit4): two records right after the score, 7
 position bytes each (offsets 0–6), bit0 of the flags = first or second half.
+
+Session mark record (2.4, bits 4 and 6 set): "new session" from the phone page or the watch, offset 0 =
+when. It is also an end mark (the STATS end mark time follows it). Older phone pages skip it.
 
 Settings change record (2.3.2, bits 4, 5 and 6 all set): stored whenever arrows per end or the end
 pause change (from the phone page or the watch). Offset 0 = when, offsets 4–5 = new end pause (s),

@@ -120,15 +120,6 @@ class PfeilView extends WatchUi.View {
         return trf(:sunsetIn, [hrs.format("%d") + ":" + mins.format("%02d")]);
     }
 
-    function endColor(pod) {
-        if (pod.endCount == pod.arrowsEnd) {
-            return Graphics.COLOR_GREEN;
-        } else if (pod.endCount > pod.arrowsEnd) {
-            return Graphics.COLOR_ORANGE;
-        }
-        return Graphics.COLOR_WHITE;
-    }
-
     function onUpdate(dc) {
         var w = dc.getWidth();
         var h = dc.getHeight();
@@ -180,7 +171,7 @@ class PfeilView extends WatchUi.View {
         // ---- end number + time since the last arrow ----
         var since = pod.secondsSinceShot();
         var endLine = tr(:endLine) + " " + (pod.endsDone + 1);
-        if (since >= 0) {
+        if (since >= 0 && pod.endCount > 0) {   // only while the end is being shot: it is over with its last arrow
             endLine += "   " + mmss(since);
         }
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
@@ -192,8 +183,7 @@ class PfeilView extends WatchUi.View {
         var vals = [pod.endCount, pod.sessionCount, pod.today];
         var names = [tr(:end), tr(:session), tr(:today)];
         var big = pod.bigNum;
-        var bigColor = (big == 0) ? endColor(pod) : Graphics.COLOR_WHITE;
-        dc.setColor(bigColor, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, h * 0.39, Graphics.FONT_NUMBER_THAI_HOT, num(vals[big] as Number),
                     Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
@@ -211,7 +201,7 @@ class PfeilView extends WatchUi.View {
             if (i == 0) {
                 value = pod.endCount.toString() + "/" + pod.arrowsEnd.toString();
             }
-            dc.setColor((i == 0) ? endColor(pod) : Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
             dc.drawText(x, h * 0.59, Graphics.FONT_SMALL, value, Graphics.TEXT_JUSTIFY_CENTER);
             dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
             dc.drawText(x, h * 0.68, Graphics.FONT_XTINY, label, Graphics.TEXT_JUSTIFY_CENTER);

@@ -50,7 +50,7 @@ const POD_NAME    = "PfeilZaehler3000";
 // 5–8 = score entry examples: 5 numpad, 6 dial, 7 PiMalDaumen, 8 end summary;
 // 9 = main screen with today as the big number, pod connected (battery green), recording
 const DEMO = 0;
-const APP_VERSION = "2.3.2";   // shown in the settings; change together with the CHANGELOG
+const APP_VERSION = "2.4";   // shown in the settings; change together with the CHANGELOG
 const RECONNECT_S = 30;      // after this long without the pod: search again
 
 class PodLink extends BluetoothLowEnergy.BleDelegate {
@@ -113,6 +113,7 @@ class PodLink extends BluetoothLowEnergy.BleDelegate {
     var promptedStart = -1;      // the end the score entry already opened for by itself
     var resting = false;         // the pod reports the bow resting still
     var mainShown = false;       // the main screen is in front (the score entry opens by itself only then)
+    var podSessMark = -1;        // the pod's last "new session" mark (INFO bytes 14-17, firmware 2.4), -1 = none seen
     var podFw = 0;               // pod firmware from INFO, e.g. 23 = 2.3
     var podPatch = 0;            // third digit (2.3.1 and later), INFO byte 13
     var podMem = 0;              // pod memory used in %, INFO byte 10 (warning from 80 %)
@@ -150,6 +151,8 @@ class PodLink extends BluetoothLowEnergy.BleDelegate {
         scoreDesign = numPref("scoreDesign", 0, 0, 2);
         restoreSession();
         Storage.deleteValue("podKey");      // left over from the owner lock of 2.3
+        var sm = Storage.getValue("sessMark");
+        podSessMark = (sm instanceof Number) ? sm as Number : -1;
     }
 
     // The session survives a restart of the app (e.g. after leaving it by mistake) if the last
@@ -583,16 +586,24 @@ class PodLink extends BluetoothLowEnergy.BleDelegate {
 
     function onCharacteristicRead(ch, st, value) {
         var isSettings = setCh != null && ch.getUuid().equals(setUuid);
+        var isInfo = infoCh != null && ch.getUuid().equals(infoUuid);
         if (st == BluetoothLowEnergy.STATUS_SUCCESS) {
             if (isSettings) {
                 handleSettings(value);
+            } else if (isInfo) {
+                handleInfo(value);
             } else {
                 handleStats(value);
             }
         }
-        if (setupStep == 3 && setCh != null && !isSettings) {
+        if (setupStep == 3 && setCh != null && !isSettings && !isInfo) {
             setupStep = 6;                       // step 3b: the pod's settings
             setCh.requestRead();
+            return;
+        }
+        if ((setupStep == 3 || setupStep == 6) && infoCh != null && !isInfo) {
+            setupStep = 9;                       // step 3c: INFO (a new session started on the phone meanwhile)
+            infoCh.requestRead();
             return;
         }
         setupStep = 4;
@@ -647,21 +658,36 @@ class PodLink extends BluetoothLowEnergy.BleDelegate {
         podFw = v[12] as Number;
         podMem = v[10] as Number;
         podPatch = (v.size() >= 14) ? (v[13] as Number) : 0;
+        if (v.size() >= 18 && (podFw % 100) >= 24) {   // "new session" on the phone (firmware 2.4)
+            var mark = v.decodeNumber(Lang.NUMBER_FORMAT_UINT32, { :offset => 14, :endianness => Lang.ENDIAN_LITTLE }).toNumber();
+            if (mark != podSessMark) {
+                var known = podSessMark;
+                podSessMark = mark;
+                Storage.setValue("sessMark", mark);
+                if (known >= 0 && mark > 0 && mark >= lastShotSec && sessionCount > 0) {
+                    resetSession();              // the next arrow counts in a new session here too
+                    updateFit();
+                }
+            }
+        }
     }
 
     // end complete and the bow put on the stand: open the score entry, once per end
     function onBowResting() as Void {
-        if (scoreMode != 0 || endCount < arrowsEnd || arrowsEnd < 1 || promptedStart == endStartSec) {
+        var tg = scoreTarget();                  // the end just completed (or still open)
+        if (tg == null || scoreMode != 0 || arrowsEnd < 1) {
+            return;
+        }
+        var start = tg[0] as Number;
+        if ((tg[1] as Number) < arrowsEnd || promptedStart == start) {
             return;
         }
         if (!mainShown) {
             return;                              // settings or a score entry open: not on top of them
         }
-        if (scoreFor(endStartSec) != null) {
+        if (scoreFor(start) != null) {
             return;                              // already scored (e.g. on the phone)
         }
-        promptedStart = endStartSec;
-        saveSession();
         openScoring(true);
     }
 
@@ -896,11 +922,27 @@ class PodLink extends BluetoothLowEnergy.BleDelegate {
             finishEnd();
         }
         forceNewEnd = false;
-        if (endCount == 0) {
-            endStartSec = at;                    // the pod's time of the first arrow (the phone uses the same)
+        // the end is over with its last arrow (arrows per end): the next arrow starts the next end
+        var full = false;
+        while (n > 0) {
+            if (endCount == 0) {
+                endStartSec = at;                // the pod's time of the first arrow (the phone uses the same)
+            }
+            var take = arrowsEnd - endCount;
+            if (take < 1) {
+                take = 1;
+            }
+            if (take > n) {
+                take = n;
+            }
+            endCount += take;
+            sessionCount += take;
+            n -= take;
+            if (endCount >= arrowsEnd) {
+                full = true;
+                finishEnd();
+            }
         }
-        endCount += n;
-        sessionCount += n;
         lastShotSec = at;                        // pause and "time since the last arrow" from the real time
         saveSession();
 
@@ -908,11 +950,11 @@ class PodLink extends BluetoothLowEnergy.BleDelegate {
             updateFit();                         // no vibration: they were shot a while ago
             return;
         }
-        if (endCount == arrowsEnd && scoreMode == 0) {
+        if (full && scoreMode == 0) {
             scheduleScoring();                   // the end is complete: score it in a moment
         }
         if (Attention has :vibrate) {
-            if (endCount == arrowsEnd) {        // end complete: double buzz
+            if (full) {                          // end complete: double buzz
                 Attention.vibrate([ new Attention.VibeProfile(80, 150), new Attention.VibeProfile(0, 100),
                                     new Attention.VibeProfile(80, 150) ]);
             } else {
@@ -969,6 +1011,24 @@ class PodLink extends BluetoothLowEnergy.BleDelegate {
         endsDone += 1;
         endCount = 0;
         saveSession();
+    }
+
+    // settings → New session: counts from zero, and the pod and phone page start a new session too
+    function newSession() {
+        resetSession();
+        markSession();
+        if (Attention has :vibrate) {
+            Attention.vibrate([ new Attention.VibeProfile(60, 150), new Attention.VibeProfile(0, 100), new Attention.VibeProfile(60, 150) ]);
+        }
+        updateFit();
+        WatchUi.requestUpdate();
+    }
+
+    function markSession() {
+        var now = Time.now().value();
+        podSessMark = now;                       // our own mark: no second reset when the pod reports it
+        Storage.setValue("sessMark", now);
+        sendCtrl(0x08, now);                     // pod firmware before 2.4 ignores it
     }
 
     // DOWN button: start a new end now (also tells the pod, so the phone page sees it)

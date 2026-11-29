@@ -1,15 +1,15 @@
 # PfeilZaehler3000 – Build and User Guide
 
 Automatic arrow counter for recurve, barebow and compound bows.
-Release 2.3.2
+Release 2.4
 
 | Part | Version |
 |---|---|
-| Pod firmware | 2.3.2 (`firmware/PfeilZaehler3000`) |
-| Debug firmware | 2.3.2-debug (`firmware/PfeilZaehler3000Debug`) |
-| Phone page | 2.3.2 (`app/index.html`), English, German, Polish |
+| Pod firmware | 2.4 (`firmware/PfeilZaehler3000`) |
+| Debug firmware | 2.4-debug (`firmware/PfeilZaehler3000Debug`) |
+| Phone page | 2.4 (`app/index.html`), English, German, Polish |
 | Report page | 2.3 (`app/report.html`), English, German, Polish |
-| Garmin watch app | 2.3.2 (`garmin/PfeilZaehler3000Watch`), English, German, Polish |
+| Garmin watch app | 2.4 (`garmin/PfeilZaehler3000Watch`), English, German, Polish |
 | Housing | v3 (`housing/`), washer since 2.3 |
 
 ![The assembled pod](images/pod-closed.png)
@@ -87,10 +87,12 @@ when the bow was lowered before the shot. Bow angle, cant and follow-through nee
 back or the front of the riser, and the mounting point set (section 3); the bow push also needs the
 third calibration step.
 
-**Ends and sessions.** The phone page groups arrows into ends and sessions by the pauses between
-them: by default a pause longer than 100 s starts a new end, and a pause longer than 45 minutes
-starts a new session. "New end" on the phone or DOWN on the watch also starts a new end. Arrows per
-end and the end pause are stored in the pod, so the phone page and the watch use the same values.
+**Ends and sessions.** An end is over with its last arrow (arrows per end), after a pause longer
+than the end pause (default 100 s), or with "New end" on the phone or DOWN on the watch. A session
+is over after a pause longer than 45 minutes, or with "New session" on the phone or in the watch
+settings. Arrows per end and the end pause are
+stored in the pod, so the phone page and the watch use the same values; a change is stored with
+its time, so earlier ends keep the value they were shot with.
 
 ## 3. Bow compatibility
 
@@ -345,9 +347,9 @@ for the blue LED: it lights on the pod that is connected.
 Below the symbols a short message appears after a sync (e.g. *3 new arrows synced*) or when
 something went wrong.
 
-**This end:** arrows in the current end out of the set number per end (green when complete,
-orange when more). **New end** starts a new end immediately, without confirmation. The pod and
-the watch start a new end too.
+**This end:** arrows in the current end out of the set number per end; back to 0 once the end is
+complete. **New end** starts a new end immediately, without confirmation. **New session** starts a
+new session (the next arrow begins it). The pod and the watch follow both.
 
 **Totals:** arrows today, this week (from Monday), this month and all time.
 
@@ -466,9 +468,10 @@ From top to bottom:
   needs charging), or the connection state: *Looking for Pod A3F2…*, *Pod A3F2 in range?*,
   *Connecting…*, *Reconnecting…*. From 80 % pod memory: *Pod 85% full: sync phone* (sync with
   the phone page soon; when the memory is full, the pod drops its oldest records).
-- End number and time since the last arrow.
-- The big number: arrows in the current end (green when complete, orange with an extra arrow), or
-  the session or today's arrows, as chosen in the settings.
+- End number and, while the end is being shot, the time since the last arrow. With the last arrow
+  of the end it is over: the number moves on to the next end and the time stops.
+- The big number: arrows in the current end, or the session or today's arrows, as chosen in the
+  settings.
 - The other counters in a row: this end (e.g. *4/6*), session, today and week, without the one
   shown big. Today, week and month come from the pod and match the phone page, including arrows
   shot while the watch app was closed.
@@ -520,13 +523,18 @@ its next sync; a score entered on the phone shows up on the watch.
 | Score design | numpad, dial, PiMalDaumen (an example is shown after choosing) | on the watch |
 | Target face | full face, 3-spot | in the pod, shared with the phone page |
 | Score last end | opens the scoring screen | – |
+| New session | counts from zero; the phone page starts a new session too | in the pod |
 | Mounting point | back of riser, front of riser, side bushing | in the pod, shared with the phone page |
 | Language | Automatic (as the watch), English, Deutsch, Polski | on the watch |
 | Use a different pod | after a confirmation, connects to the next pod found | on the watch |
 | Version | the watch app's version and the pod's firmware | – |
 
 - **Vibration:** short on every arrow, double when the end is complete.
-- **Ends:** a pause longer than the set time, or DOWN, starts a new end.
+- **Ends:** an end is over with its last arrow; a pause longer than the set time, or DOWN, also
+  starts a new end.
+- **Sessions:** *New session* in the settings counts from zero and starts a new session on the
+  phone page too; a new session started on the phone page is followed by the watch. Starting a
+  recording counts the watch from zero, but doesn't start a new session on the phone page.
 - **Recording:** a recorded activity contains duration, heart rate and calories like any other
   activity, plus the number of arrows and ends in the summary, a chart of the arrow count and one
   lap per end with its number of arrows and, if scored, its score; the session score and the
@@ -632,7 +640,7 @@ The values are at the top of the firmware file:
 | Arrows listed without a date | The pod restarted with an empty battery and had no clock. Connect the phone page after charging. |
 | Phone page connects but doesn't update, or needs extra taps (e.g. in Bluefy) | Open the page with `?log` at the end of the address (…/app/?log), repeat what went wrong, open **Log** at the bottom, tap **Copy log** and send it along with a bug report. |
 | Today / week / month off by a few arrows after travelling to another time zone | Arrows already cleared from the pod keep the day they were counted on in the old time zone; at most one evening's arrows can move to the neighbouring day. The phone page's own history is not affected. |
-| Watch shows "Update pod firmware" | Flash the current pod firmware (2.3.2). |
+| Watch shows "Update pod firmware" | Flash the current pod firmware (2.4). |
 | Watch stays at "Pod … in range?" | Check the distance to the pod and that the pod is charged. |
 | Phone or watch connected to another archer's pod | Phone: **Choose pod** and pick your own name. Watch: hold UP → *Use a different pod*, confirm, and keep only your own pod nearby. |
 | No raise / draw times | The bow was not lowered before the shot, or the history was empty after the pod woke up. Hold and the other details are still measured. |
@@ -643,7 +651,7 @@ The values are at the top of the firmware file:
 
 ## 14. Debug firmware
 
-`firmware/PfeilZaehler3000Debug` has the same functions and Bluetooth interface as firmware 2.3.2,
+`firmware/PfeilZaehler3000Debug` has the same functions and Bluetooth interface as firmware 2.4,
 so the phone page and the watch work with it. In addition it:
 
 - waits up to 5 s for the Serial Monitor and prints the reset reason,
@@ -662,11 +670,11 @@ Use it for diagnosis only, then upload the normal firmware again.
 
 | Path | Content |
 |---|---|
-| `firmware/PfeilZaehler3000/` | Pod firmware 2.3.2 (Arduino) |
+| `firmware/PfeilZaehler3000/` | Pod firmware 2.4 (Arduino) |
 | `firmware/PfeilZaehler3000Debug/` | Debug firmware |
-| `app/index.html` | Phone page 2.3.2 |
+| `app/index.html` | Phone page 2.4 |
 | `app/report.html` | Report page 2.3 |
-| `garmin/PfeilZaehler3000Watch/` | Garmin watch app 2.3.2 (Connect IQ project) |
+| `garmin/PfeilZaehler3000Watch/` | Garmin watch app 2.4 (Connect IQ project) |
 | `housing/` | STL and 3MF files (incl. the TPU washer), OpenSCAD source `pod.scad`, insert test |
 | `docs/` | This guide, Bluetooth protocol, images |
 
