@@ -44,7 +44,9 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .icon-btn.del{color:var(--red);border-color:var(--red-soft);background:var(--red-soft)}
 .icon-btn.undo{color:var(--accent)}
 .icon-btn svg.i{width:20px;height:20px}
-.endbox .btn{min-height:44px;min-width:120px}
+.endbox .btn{min-height:44px;min-width:0}
+.endbox > div:first-child{white-space:nowrap}
+.endbox .btns{margin-top:0;flex:0 1 250px}
 .group{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:16px 0 0}
 .overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:16px;z-index:10}
 .overlay[hidden]{display:none}
@@ -81,7 +83,6 @@ a.btn{display:flex;align-items:center;justify-content:center;text-decoration:non
 .sess .big{font-weight:700;font-size:22px;font-variant-numeric:tabular-nums}
 .ends{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 .end{min-width:32px;text-align:center;padding:2px 6px;border-radius:6px;background:var(--accent-soft);font-size:13px;font-variant-numeric:tabular-nums}
-.end.off{background:var(--warn-soft);color:var(--warn);font-weight:600}
 button.end{border:0;font:inherit;color:inherit;cursor:pointer;min-height:32px}
 .avg{font-size:13px;color:var(--muted);margin-top:8px}
 .arrows{display:flex;flex-direction:column;gap:6px;overflow:auto;min-height:0}
@@ -157,7 +158,7 @@ label input{width:90px;padding:6px 8px;border:1px solid var(--line);border-radiu
   <h2 data-i18n="thisEnd"></h2>
   <div class="endbox">
     <div><span class="endn" id="t-end">0</span><span class="endof" id="t-endof">/ 6</span></div>
-    <button class="btn ghost" id="newend" data-i18n="newEnd"></button>
+    <div class="btns two"><button class="btn ghost" id="newend" data-i18n="newEnd"></button><button class="btn ghost" id="newsess" data-i18n="newSession"></button></div>
   </div>
 
   <h2 data-i18n="totals"></h2>
@@ -305,7 +306,7 @@ if (new URLSearchParams(location.search).has('demo')) (() => {
   today.forEach(x => { x.t += shift; });
   for (const k of Object.keys(scores)) if (+k >= now - 15 * 60 - 60) delete scores[k];   // today's ends: not scored yet
   const pod = today.map((x, k) => Object.assign(x, { i: past.length + k }));
-  let base = past.length;
+  let base = past.length, lastSess = 0;
   let settings = [0x5E, 6, 100, 0, 1, 4, 0, 0, 0, 0, 0];     // 6 arrows, 100 s, calibrated (all 3 steps), back of the riser, training
 
   const listeners = {}, notifyOn = {};
@@ -314,7 +315,7 @@ if (new URLSearchParams(location.search).has('demo')) (() => {
   const u16 = v => [v & 255, (v >> 8) & 255];
   const emit = (n, bytes) => { if (notifyOn[n]) setTimeout(() => (listeners[n] || []).forEach(f => f({ target: { value: dv(bytes) } })), 30); };
   const live = () => pod.filter(r => !(r.flags & 0xC0));
-  const info = () => [...u32(base + pod.length), ...u32(base), ...u16(3940), 4, 1, 23, 2, 0, 0, 0, 0, 0, 0];
+  const info = () => [...u32(base + pod.length), ...u32(base), ...u16(3940), 4, 1, 24, 0, ...u32(lastSess), 0, 0];
   const stats = () => { const n = live().length, l = live(); return [...u32(base + n), ...u16(n), ...u16(n + 61), ...u16(n + 340), ...u16(3940), ...u32(0), ...u32(l.length ? l[l.length - 1].t : 0)]; };
   const detBytes = d => d ? [Math.round(d.raise * 10), Math.round(d.draw * 10), Math.round(d.hold * 10), Math.round(d.move * 100), ...u16(Math.round(d.pitch * 10) & 0xFFFF), ...u16(Math.round(d.cant * 10) & 0xFFFF), d.drop & 255, d.side & 255, d.pushDown & 255, d.pushRight & 255] : new Array(12).fill(0);
   function ch(n) {
@@ -351,6 +352,8 @@ if (new URLSearchParams(location.search).has('demo')) (() => {
           const cnt = b[5] | b[6] << 8;
           for (let i = v; i < v + cnt; i++) { const r = pod[i - base]; if (r) r.flags = b[7] ? r.flags | 0x80 : r.flags & ~0x80; }
           emit(5, stats()); emit(2, info());
+        } else if (n === 3 && b[0] === 8) {                   // session mark (2.4)
+          lastSess = v; pod.push({ i: base + pod.length, t: v, peak: 0, aim: 0, flags: 0x51, raw: [...u32(v), 0, 0, 0, 0x51] }); emit(5, stats()); emit(2, info());
         } else if (n === 3 && b[0] === 7) {                   // end mark
           pod.push({ i: base + pod.length, t: v, peak: 0, aim: 0, flags: 0x41 }); emit(5, stats()); emit(2, info());
         } else if (n === 3 && [9, 10, 14].includes(b[0]) && hooks.notStill) { hooks.notStill--; emit(6, [...settings.slice(0, 5), 6, ...settings.slice(6)]); }
@@ -413,7 +416,7 @@ if (new URLSearchParams(location.search).has('demo')) (() => {
 // Plural entries are arrays: [one, other] in English and German, [one, few, many] in Polish.
 const I18N = {
 en: {
-  sub: 'Arrows counted automatically · version 2.3.2',
+  sub: 'Arrows counted automatically · version 2.4',
   exampleBanner: 'Example data, nothing is saved. <a href="./">Back to my data</a>',
   connect: 'Connect pod & sync', updateNow: 'Update now', reconnect: 'Reconnect & update', choosePod: 'Choose pod', disconnect: 'Disconnect',
   thisEnd: 'This end', newEnd: 'New end', totals: 'Totals', today: 'Today', thisWeek: 'This week', thisMonth: 'This month', allTime: 'All time',
@@ -458,12 +461,12 @@ en: {
   noBt: 'This browser has no Web Bluetooth. Use Chrome/Edge (Android, desktop) or Bluefy (iPhone), over https. Or <a href="?demo">try it with example data</a>.',
   noPodSel: 'No pod selected.', couldNotConnect: 'Could not connect: ', updating: 'Updating…',
   pickUp: 'Pod not reachable. Pick up the bow and try again.', tapConnect: 'Tap Connect to sync.', notInRange: 'Pod not in range. Tap Connect when it is.',
-  newEndStarted: 'New end started.',
+  newEndStarted: 'New end started.', newSession: 'New session', newSessStarted: 'New session started.',
   confirmResetToday: "Delete today's arrows ({n})? They are removed on the pod and the watch too.", todayDeleted: "Today's arrows deleted ({n}).",
   endDeleted: 'End deleted ({n}).', restoredN: 'Arrows restored ({n}).',
   confirmResetAll: 'Delete the whole history on this phone ({n} arrows)? This cannot be undone. Tip: make a backup first.',
   allReset: 'All stats reset.', podCleared: ' Pod memory cleared too.',
-  ends: ['1 end', '{n} ends'], arrows: ['1 arrow', '{n} arrows'], offN: '{n} incomplete or extra',
+  ends: ['1 end', '{n} ends'], arrows: ['1 arrow', '{n} arrows'],
   endAria: 'End {e}: {n} of {a} arrows', undated: 'Arrows without a date: {n} (the pod clock was never set). They count in "All time".',
   noArrows: 'No arrows yet. Shoot, then connect to sync.',
   avg: 'Average: ', avgHold: 'hold {v} s', avgMove: 'aim movement {d}° ({c} cm)', avgCant: 'cant ±{v}°',
@@ -490,7 +493,7 @@ en: {
   restoreArrow: 'Restore arrow {n}', deleteArrow: 'Delete arrow {n}', del: 'Delete',
 },
 de: {
-  sub: 'Pfeile automatisch gezählt · Version 2.3.2',
+  sub: 'Pfeile automatisch gezählt · Version 2.4',
   exampleBanner: 'Beispieldaten, es wird nichts gespeichert. <a href="./">Zurück zu meinen Daten</a>',
   connect: 'Pod verbinden & synchronisieren', updateNow: 'Jetzt aktualisieren', reconnect: 'Neu verbinden & aktualisieren', choosePod: 'Pod wählen', disconnect: 'Trennen',
   thisEnd: 'Diese Passe', newEnd: 'Neue Passe', totals: 'Summen', today: 'Heute', thisWeek: 'Diese Woche', thisMonth: 'Dieser Monat', allTime: 'Gesamt',
@@ -535,12 +538,12 @@ de: {
   noBt: 'Dieser Browser hat kein Web Bluetooth. Chrome/Edge (Android, Computer) oder Bluefy (iPhone) über https verwenden. Oder <a href="?demo">mit Beispieldaten ausprobieren</a>.',
   noPodSel: 'Kein Pod gewählt.', couldNotConnect: 'Verbindung fehlgeschlagen: ', updating: 'Aktualisiere …',
   pickUp: 'Pod nicht erreichbar. Bogen aufnehmen und erneut versuchen.', tapConnect: 'Zum Synchronisieren auf Verbinden tippen.', notInRange: 'Pod nicht in Reichweite. Auf Verbinden tippen, sobald er da ist.',
-  newEndStarted: 'Neue Passe begonnen.',
+  newEndStarted: 'Neue Passe begonnen.', newSession: 'Neue Einheit', newSessStarted: 'Neue Einheit begonnen.',
   confirmResetToday: 'Die heutigen Pfeile ({n}) löschen? Sie werden auch im Pod und auf der Uhr gelöscht.', todayDeleted: 'Heutige Pfeile gelöscht ({n}).',
   endDeleted: 'Passe gelöscht ({n}).', restoredN: 'Pfeile wiederhergestellt ({n}).',
   confirmResetAll: 'Den gesamten Verlauf auf diesem Handy löschen ({n} Pfeile)? Das kann nicht rückgängig gemacht werden. Tipp: vorher eine Sicherung machen.',
   allReset: 'Alle Statistiken zurückgesetzt.', podCleared: ' Pod-Speicher ebenfalls geleert.',
-  ends: ['1 Passe', '{n} Passen'], arrows: ['1 Pfeil', '{n} Pfeile'], offN: '{n} unvollständig oder zu viel',
+  ends: ['1 Passe', '{n} Passen'], arrows: ['1 Pfeil', '{n} Pfeile'],
   endAria: 'Passe {e}: {n} von {a} Pfeilen', undated: 'Pfeile ohne Datum: {n} (die Pod-Uhr wurde nie gestellt). Sie zählen bei „Gesamt“.',
   noArrows: 'Noch keine Pfeile. Schießen, dann zum Synchronisieren verbinden.',
   avg: 'Durchschnitt: ', avgHold: 'Halten {v} s', avgMove: 'Zielbewegung {d}° ({c} cm)', avgCant: 'Verkantung ±{v}°',
@@ -568,7 +571,7 @@ de: {
   restoreArrow: 'Pfeil {n} wiederherstellen', deleteArrow: 'Pfeil {n} löschen', del: 'Löschen',
 },
 pl: {
-  sub: 'Strzały liczone automatycznie · wersja 2.3.2',
+  sub: 'Strzały liczone automatycznie · wersja 2.4',
   exampleBanner: 'Dane przykładowe, nic nie jest zapisywane. <a href="./">Powrót do moich danych</a>',
   connect: 'Połącz czujnik i synchronizuj', updateNow: 'Aktualizuj teraz', reconnect: 'Połącz ponownie i aktualizuj', choosePod: 'Wybierz czujnik', disconnect: 'Rozłącz',
   thisEnd: 'Ta seria', newEnd: 'Nowa seria', totals: 'Podsumowanie', today: 'Dziś', thisWeek: 'Ten tydzień', thisMonth: 'Ten miesiąc', allTime: 'Łącznie',
@@ -613,12 +616,12 @@ pl: {
   noBt: 'Ta przeglądarka nie obsługuje Web Bluetooth. Użyj Chrome/Edge (Android, komputer) lub Bluefy (iPhone) przez https. Albo <a href="?demo">wypróbuj na danych przykładowych</a>.',
   noPodSel: 'Nie wybrano czujnika.', couldNotConnect: 'Nie można połączyć: ', updating: 'Aktualizacja…',
   pickUp: 'Czujnik nieosiągalny. Podnieś łuk i spróbuj ponownie.', tapConnect: 'Stuknij Połącz, aby zsynchronizować.', notInRange: 'Czujnik poza zasięgiem. Stuknij Połącz, gdy będzie w pobliżu.',
-  newEndStarted: 'Rozpoczęto nową serię.',
+  newEndStarted: 'Rozpoczęto nową serię.', newSession: 'Nowy trening', newSessStarted: 'Rozpoczęto nowy trening.',
   confirmResetToday: 'Usunąć dzisiejsze strzały ({n})? Zostaną usunięte także w czujniku i na zegarku.', todayDeleted: 'Usunięto dzisiejsze strzały ({n}).',
   endDeleted: 'Usunięto serię ({n}).', restoredN: 'Przywrócono strzały ({n}).',
   confirmResetAll: 'Usunąć całą historię na tym telefonie (strzały: {n})? Tego nie można cofnąć. Wskazówka: najpierw zrób kopię.',
   allReset: 'Wszystkie statystyki zresetowane.', podCleared: ' Pamięć czujnika też wyczyszczona.',
-  ends: ['1 seria', '{n} serie', '{n} serii'], arrows: ['1 strzała', '{n} strzały', '{n} strzał'], offN: 'niepełne lub nadmiarowe: {n}',
+  ends: ['1 seria', '{n} serie', '{n} serii'], arrows: ['1 strzała', '{n} strzały', '{n} strzał'],
   endAria: 'Seria {e}: {n} z {a} strzał', undated: 'Strzały bez daty: {n} (zegar czujnika nie był ustawiony). Liczą się w „Łącznie”.',
   noArrows: 'Brak strzał. Strzelaj, a potem połącz, aby zsynchronizować.',
   avg: 'Średnio: ', avgHold: 'utrzymanie {v} s', avgMove: 'ruch celowania {d}° ({c} cm)', avgCant: 'przechył ±{v}°',
@@ -670,7 +673,8 @@ const UUID_TIME = U(1), UUID_INFO = U(2), UUID_CTRL = U(3), UUID_DATA = U(4), UU
       UUID_SETTINGS = U(6), UUID_DETAIL = U(7), UUID_DETAIL2 = U(8);
 const F_END = 0x40, F_DEL = 0x80, F_SCORE = 0x20, F_POS = 0x10;   // record flags: end mark, deleted, end score, hit positions
 const F_SET = 0x70;                                // all three: settings change with its time (pod firmware 2.3.2)
-const kind = r => r.flags & F_SET;                 // F_END, F_SCORE, F_POS, F_SET, or 0 = arrow
+const kind = r => r.flags & F_SET;                 // F_END, F_SCORE, F_POS, F_SET, F_SESS, or 0 = arrow
+const F_SESS = F_END | F_POS;                      // "New session" mark (pod firmware 2.4)
 const icon = (id, cls = 'i') => `<svg class="${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
 
 // ---------- storage ----------
@@ -708,6 +712,7 @@ function load() {
 }
 let db = load();
 if (!Array.isArray(db.endMarks)) db.endMarks = [];
+if (!Array.isArray(db.sessMarks)) db.sessMarks = [];   // "New session" (phone or watch, 2.4)
 if (!Array.isArray(db.ops)) db.ops = [];        // changes waiting to be sent to the pod (deletes, end marks, settings)
 if (!db.settings.dist) db.settings.dist = 18;
 if (!db.scores || typeof db.scores !== 'object') db.scores = {};   // end scores: start of the end (unix s) -> { v: values, pos }
@@ -751,17 +756,20 @@ function backupNote() {
 }
 
 // ---------- analysis (exposed for testing) ----------
-function groupSessions(shots, s, marks = [], at = null) {
+// An end is over after its last arrow (arrows per end valid then), after a pause longer than the
+// end pause, or at "New end"; a session after a long pause or at "New session" (sessMarks).
+function groupSessions(shots, s, marks = [], at = null, sessMarks = []) {
   const dated = shots.filter(x => x.t > 1600000000).sort((a, b) => a.t - b.t);
   const sessions = [];
   let cur = null, end = null, prev = null;
   for (const x of dated) {
-    if (!cur || x.t - prev > s.sessGap * 60) {
+    const newSess = prev !== null && sessMarks.some(m => m > prev && m <= x.t);   // "New session" pressed in between
+    if (!cur || x.t - prev > s.sessGap * 60 || newSess) {
       cur = { start: x.t, stop: x.t, ends: [], shots: 0 }; sessions.push(cur); end = null;
     }
     const marked = prev !== null && marks.some(m => m > prev && m <= x.t);   // "New end" pressed in between
     const cfg = at ? at(x.t) : s;
-    if (!end || x.t - prev > cfg.endGap || marked) { end = { start: x.t, n: 0, arrows: cfg.arrows, list: [] }; cur.ends.push(end); }
+    if (!end || x.t - prev > cfg.endGap || marked || end.n >= end.arrows) { end = { start: x.t, n: 0, arrows: cfg.arrows, list: [] }; cur.ends.push(end); }
     end.n++; end.list.push(x); cur.shots++; cur.stop = x.t; prev = x.t;
   }
   return sessions;
@@ -968,18 +976,17 @@ function avgLine(sm) {
 let shownSessions = [];
 function renderSessions() {
   const s = db.settings;
-  const sess = groupSessions(live(), s, db.endMarks, setAt).reverse().slice(0, 40);
+  const sess = groupSessions(live(), s, db.endMarks, setAt, db.sessMarks).reverse().slice(0, 40);
   shownSessions = sess;
   const undated = live().filter(x => x.t <= 1600000000).length;
   if (!sess.length && !undated) { $('sessions').innerHTML = `<div class="empty">${t('noArrows')}</div>`; return; }
   let h = '';
   for (const [si, x] of sess.entries()) {
-    const off = x.ends.filter(e => e.n !== e.arrows).length;
     const all = x.ends.flatMap(e => e.list);
     const av = avgLine(summary(all)), ss = sessionScore(x);
     const sc = ss ? ` · ${t('sessScore', { s: ss.sum, a: (ss.sum / ss.n).toFixed(1) })}` : '';
-    h += `<div class="sess"><div class="top"><div><div>${fmtDate(x.start)}</div><div class="small">${fmtTime(x.start)}–${fmtTime(x.stop)} · ${t('ends', { n: x.ends.length })}${off ? ` · ${t('offN', { n: off })}` : ''}${sc}</div></div><div class="big">${x.shots}</div></div><div class="ends">`;
-    x.ends.forEach((e, ei) => { const es = scoreFor(e); h += `<button class="end${e.n !== e.arrows ? ' off' : ''}" data-s="${si}" data-e="${ei}" aria-label="${t('endAria', { e: ei + 1, n: e.n, a: e.arrows })}">${e.n}${es && es.v.length ? `<small>${scoreSum(es.v)}</small>` : ''}</button>`; });
+    h += `<div class="sess"><div class="top"><div><div>${fmtDate(x.start)}</div><div class="small">${fmtTime(x.start)}–${fmtTime(x.stop)} · ${t('ends', { n: x.ends.length })}${sc}</div></div><div class="big">${x.shots}</div></div><div class="ends">`;
+    x.ends.forEach((e, ei) => { const es = scoreFor(e); h += `<button class="end" data-s="${si}" data-e="${ei}" aria-label="${t('endAria', { e: ei + 1, n: e.n, a: e.arrows })}">${e.n}${es && es.v.length ? `<small>${scoreSum(es.v)}</small>` : ''}</button>`; });
     h += '</div>' + (av ? `<div class="avg">${av}</div>` : '') + '</div>';
   }
   if (undated) h += `<div class="small">${t('undated', { n: undated })}</div>`;
@@ -990,11 +997,12 @@ function renderSessions() {
 function currentEnd(nowSec = Date.now() / 1000) {
   // only the last 12 hours matter (an end can't be open longer): no regrouping of the whole history
   const recent = db.shots.filter(x => x.t > nowSec - 12 * 3600 && !(x.flags & F_DEL));
-  const sess = groupSessions(recent, db.settings, db.endMarks.filter(m => m > nowSec - 12 * 3600), setAt);
+  const sess = groupSessions(recent, db.settings, db.endMarks.filter(m => m > nowSec - 12 * 3600), setAt, db.sessMarks);
   if (!sess.length) return 0;
   const last = sess[sess.length - 1], end = last.ends[last.ends.length - 1];
   if (nowSec - last.stop > setAt(nowSec).endGap) return 0;
-  if (db.endMarks.some(m => m > last.stop)) return 0;
+  if (db.endMarks.some(m => m > last.stop) || db.sessMarks.some(m => m > last.stop)) return 0;
+  if (end.n >= end.arrows) return 0;               // the last arrow of the end is in: the end is over
   return end.n;
 }
 
@@ -1002,7 +1010,6 @@ function renderEnd() {                            // also every 10 s: a pause st
   const e = currentEnd();
   $('t-end').textContent = e;
   $('t-endof').textContent = '/ ' + db.settings.arrows;
-  $('t-end').style.color = e === db.settings.arrows ? 'var(--accent)' : (e > db.settings.arrows ? 'var(--warn)' : '');
 }
 function render() {
   renderEnd();
@@ -1353,6 +1360,7 @@ async function sendOps() {
     }
     if (op.k === 'del') { c[0] = 4; v.setUint32(1, op.i, true); v.setUint16(5, op.n, true); c[7] = op.d; }
     else if (op.k === 'end') { c[0] = 7; v.setUint32(1, op.t, true); }
+    else if (op.k === 'sess') { if (!fwAtLeast(24, 0)) { db.ops.shift(); save(); continue; } c[0] = 8; v.setUint32(1, op.t, true); }
     else if (op.k === 'resetdays') { c[0] = 6; }
     await chars.ctrl.writeValue(op.k === 'del' ? c : c.slice(0, 5));
     db.ops.shift(); save();
@@ -1448,6 +1456,10 @@ async function runSync(mayClear) {
         if (r.t > 1600000000) histChanged = addHist(r.t, r.raw[6], r.raw[4] | r.raw[5] << 8) || histChanged;
         continue;
       }
+      if (kind(r) === F_SESS) {                      // "New session" on the watch or this phone
+        if (r.t > 1600000000 && !db.sessMarks.includes(r.t)) { db.sessMarks.push(r.t); db.sessMarks.sort((a, b) => a - b); }
+        continue;
+      }
       if (r.flags & (F_SCORE | F_POS)) continue;     // not arrows
       if (r.flags & F_END) {                         // end mark from the watch or this phone
         if (r.t > 1600000000 && !db.endMarks.includes(r.t)) { db.endMarks.push(r.t); db.endMarks.sort((a, b) => a - b); }
@@ -1494,7 +1506,8 @@ async function choosePod() {
 $('connect').onclick = async () => {
   plog('tap ' + $('connect').textContent + ' (connected ' + isUp() + ', gatt.connected ' + (dev && dev.gatt.connected) + ')');
   if (isUp()) { setStatus(t('updating')); await sync(true); return; }
-  if (dev) { try { await attach(dev); } catch (e) { plog('connect failed: ' + e.message); conn = 'off'; renderChips(); setStatus(t('pickUp')); } return; }
+  const d = dev || await rememberedPod();          // the remembered pod first: no chooser, no second tap
+  if (d) { try { await attach(d); } catch (e) { plog('connect failed: ' + e.message); conn = 'off'; updateButtons(); setStatus(t('pickUp')); } return; }
   await choosePod();
 };
 $('choose').onclick = choosePod;
@@ -1506,23 +1519,24 @@ document.addEventListener('visibilitychange', async () => {
   if (isUp()) await sync(true); else scheduleReconnect(60);
 });
 
-// Reconnect without the chooser when the browser supports remembered devices
-(async () => {
-  if (DEMO || !navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+// The pod chosen before, without the chooser, where the browser remembers devices (Chrome, Bluefy)
+async function rememberedPod() {
+  if (DEMO || !navigator.bluetooth || !navigator.bluetooth.getDevices) return null;
   try {
     const list = await navigator.bluetooth.getDevices();
-    // the pod chosen last time; other pods nearby are ignored
     const d = list.find(x => x.id === db.podId) || list.find(x => (x.name || '').startsWith('PfeilZaehler3000'));
-    plog('remembered devices: ' + list.length + (d ? ', using ' + (d.name || d.id) + (d.watchAdvertisements ? ' (waits for its advertising)' : ' (connects directly)') : ''));
-    if (!d) return;
-    conn = 'wait'; renderChips();
-    if (d.watchAdvertisements) {
-      const ac = new AbortController();
-      d.addEventListener('advertisementreceived', async () => { ac.abort(); try { await attach(d); } catch (e) { plog('auto connect failed: ' + e.message); conn = 'off'; renderChips(); setStatus(t('tapConnect')); } }, { once: true });
-      await d.watchAdvertisements({ signal: ac.signal });
-      setTimeout(() => { if (!isUp() && !connecting) { ac.abort(); conn = 'off'; renderChips(); setStatus(t('notInRange')); } }, 15000);
-    } else await attach(d);
-  } catch (e) { plog('auto connect failed: ' + e.message); conn = 'off'; renderChips(); setStatus(t('tapConnect')); }
+    plog('remembered devices: ' + list.length + (d ? ', using ' + (d.name || d.id) : ''));
+    return d || null;
+  } catch (e) { plog('getDevices failed: ' + e.message); return null; }
+}
+// at page start: connect to it straight away (no waiting for its advertising: some browsers never
+// report it); if that fails, one tap on Connect does it, again without the chooser
+(async () => {
+  const d = await rememberedPod();
+  if (!d) return;
+  dev = d; updateButtons();
+  try { await attach(d); }
+  catch (e) { plog('auto connect failed: ' + e.message); conn = 'off'; updateButtons(); setStatus(t('tapConnect')); }
 })();
 
 // ---------- settings & data ----------
@@ -1598,6 +1612,7 @@ function restoreFrom(text) {
   db.shots.push(...d.shots.filter(x => !known.has(x.i)));
   db.nextIndex = Math.max(db.nextIndex, d.nextIndex || 0);
   if (Array.isArray(d.endMarks)) db.endMarks = [...new Set([...db.endMarks, ...d.endMarks])].sort((a, b) => a - b);
+  if (Array.isArray(d.sessMarks)) db.sessMarks = [...new Set([...db.sessMarks, ...d.sessMarks])].sort((a, b) => a - b);
   if (Array.isArray(d.hist) && d.hist.length) db.hist = d.hist;
   if (d.scores && typeof d.scores === 'object') for (const [k, v] of Object.entries(d.scores)) if (!(k in db.scores)) db.scores[k] = v;   // end scores of 2.2
   save(); render();
@@ -1610,7 +1625,7 @@ $('csv').onclick = () => {
   const rows = ['index,datetime_local,unix,peak_g,still_before_release_s,raise_s,draw_s,hold_s,aim_movement_deg,angle_deg,cant_deg,follow_down_deg,follow_right_deg,push_down_mm,push_right_mm,clock_exact,deleted,end_start_unix,end_score,end_values'];
   const v = x => x === null || x === undefined ? '' : x;
   const endOf = new Map();                         // arrow -> its end (with the end's score)
-  for (const sess of groupSessions(live(), db.settings, db.endMarks, setAt)) for (const e of sess.ends) for (const x of e.list) endOf.set(x, e);
+  for (const sess of groupSessions(live(), db.settings, db.endMarks, setAt, db.sessMarks)) for (const e of sess.ends) for (const x of e.list) endOf.set(x, e);
   for (const x of [...db.shots].sort((a, b) => a.t - b.t)) {
     const d = x.d || {}, e = endOf.get(x), sc = e ? scoreFor(e) : null;
     rows.push([x.i, x.t > 1600000000 ? new Date(x.t * 1000).toLocaleString('sv') : '', x.t, x.peak, x.aim,
@@ -1640,6 +1655,17 @@ $('newend').onclick = async () => {
   db.ops.push({ k: 'end', t: now });                // tell the pod, so the watch starts a new end too
   save(); render();
   setStatus(t('newEndStarted'));
+  if (isUp()) { try { await flushOps(); } catch (e) {} }
+};
+
+// New session: no confirmation. The next arrow starts a new session (the watch starts one too).
+$('newsess').onclick = async () => {
+  const now = Math.floor(Date.now() / 1000);
+  db.sessMarks.push(now);
+  if (db.sessMarks.length > 500) db.sessMarks = db.sessMarks.slice(-500);
+  db.ops.push({ k: 'sess', t: now });
+  save(); render();
+  setStatus(t('newSessStarted'));
   if (isUp()) { try { await flushOps(); } catch (e) {} }
 };
 
@@ -1739,7 +1765,7 @@ $('sheet-score').addEventListener('pointerup', e => {       // tap on the target
 // after a sync: ends of today's session without a score (only once scoring is in use)
 let unscoredList = [];
 function unscoredNote() {
-  const sess = groupSessions(live(), db.settings, db.endMarks, setAt);
+  const sess = groupSessions(live(), db.settings, db.endMarks, setAt, db.sessMarks);
   if (!sess.length) return '';
   const last = sess[sess.length - 1];
   if (dayKey(new Date(last.start * 1000)) !== dayKey(new Date())) return '';
@@ -1787,7 +1813,7 @@ $('sheet-delend').onclick = async () => {
 $('sheet-done').onclick = () => { $('sheet').hidden = true; scoreEdit = null; };
 $('status').onclick = async e => {
   if (e.target.closest('#score-now') && unscoredList.length) {
-    const sess = groupSessions(live(), db.settings, db.endMarks, setAt), last = sess[sess.length - 1];
+    const sess = groupSessions(live(), db.settings, db.endMarks, setAt, db.sessMarks), last = sess[sess.length - 1];
     const first = unscoredList[0];
     openSheet(first.e, first.k + 1, true);
     return;
@@ -1815,6 +1841,7 @@ $('reset').onclick = async () => {
   }
   db.shots = [];
   db.endMarks = [];
+  db.sessMarks = [];
   db.ops = db.ops.filter(o => o.k === 'set');
   save(); render();
   setStatus(t('allReset') + (isUp() ? t('podCleared') : ''));

@@ -1,5 +1,32 @@
 # Changelog
 
+## Release 2.4
+
+New session by hand, ends that are over with their last arrow, no more red/green ends, and a
+simpler connection on the phone. Pod firmware, phone page, report page and watch app are version 2.4.
+
+**Pod firmware 2.4**
+- New command `08`: "new session" mark (from the phone page or the watch), stored as a record; the
+  time of the last one is in INFO bytes 14–17 so the watch can follow.
+
+**Phone page 2.4**
+- **New session** button next to **New end**: the next arrow starts a new session, on the watch too.
+- An end is over with its last arrow: "This end" goes back to 0, and the next arrow starts the next
+  end even without a pause.
+- No more red / green ends and no "incomplete or extra" count.
+- **Connect** goes straight to the pod used before, without the pod chooser; at page start the page
+  connects at once instead of waiting for the pod's advertising (which some browsers never report).
+
+**Report page 2.4**
+- Ends split the same way as on the phone page (last arrow of the end, new session).
+
+**Watch app 2.4**
+- *New session* in the settings, also on the phone page. A new session started on the phone page
+  is followed by the watch.
+- An end is over with its last arrow: the end number moves on, the time since the last arrow stops,
+  and the score entry opens for the end just finished.
+- No more green / orange end numbers.
+
 ## Release 2.3.2
 
 Bug fixes from the code review: no arrow is lost when a sync breaks off or the pod memory is full.

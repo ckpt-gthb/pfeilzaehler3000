@@ -52,6 +52,7 @@ struct __attribute__((packed)) ShotRec {
                      // bit5: end score, not an arrow (t = start of the end, peak10 + aim100 = 6 values
                      //       of 4 bits, bits 0-1 = part 0-3 for ends of more than 6 arrows)
                      // bit4: hit positions of the end score just before it (7 bytes = 3.5 positions)
+                     // bits 4+6 (2.4): "new session" mark (also an end mark)
                      // bits 4-6 all set (2.3.2): settings change, t = when, peak10 = end pause in s,
                      //       aim100 = arrows per end (so ends are judged with the setting valid then)
 };
@@ -61,6 +62,7 @@ struct __attribute__((packed)) ShotRec {
 #define FLAG_POS     0x10
 #define FLAG_NOARROW (FLAG_ENDMARK | FLAG_SCORE | FLAG_POS)
 #define FLAG_SETTING (FLAG_ENDMARK | FLAG_SCORE | FLAG_POS)   // all three: a settings change (2.3.2)
+#define FLAG_SESSION (FLAG_ENDMARK | FLAG_POS)                // "new session" mark, also ends the end (2.4)
 
 // Shot details, one per record in a second file (all zero for end marks, scores and old records).
 // Times: units of 100 ms, 0 = not found, 255 = 25.5 s or more.
@@ -163,9 +165,10 @@ struct CtrlOp {                              // control command waiting for the 
 
 #define MAX_CONNECTIONS   3        // phone page + Garmin watch, plus one spare for a stale link
 
-#define FW_VERSION        23   // v2.3.2: no arrow lost when a sync breaks off or the memory is full,
+#define FW_VERSION        24   // v2.4: "new session" mark (from phone or watch), last one in INFO bytes 14-17
+                               // v2.3.2: no arrow lost when a sync breaks off or the memory is full,
                                //         clock written in the main loop (2.3.1: owner lock removed)
-#define FW_PATCH          2    // third digit, sent in INFO byte 13 (2.3.2)
+#define FW_PATCH          0    // third digit, sent in INFO byte 13 (2.3.1: 1, 2.3.2: 2)
                                // v2.2: third calibration step (aligns the ADXL375), bow-on-stand signal
                                // v2.1: shot details worked out only for confirmed shots (a bump can no longer
                                //       set the cant zero), aim movement uses the measured gyro timing,
@@ -558,6 +561,8 @@ static void saveArchive() {
   }
 }
 
+uint32_t lastSessT = 0;      // time of the last "new session" mark (INFO bytes 14-17, for the watch)
+
 // rebuild counters: archived days + every record still in the log
 static void rebuildCounts() {
   memset(ring, 0, sizeof(ring));
@@ -574,7 +579,12 @@ static void rebuildCounts() {
     for (uint32_t i = 0; i < localCount; i++) {
       if (f.read((uint8_t *)&r, sizeof(r)) != (int)sizeof(r)) break;
       uint32_t idx = meta.baseIndex + i;
-      if ((r.flags & FLAG_SETTING) == FLAG_ENDMARK) { if (r.t > meta.lastEndMarkT) meta.lastEndMarkT = r.t; continue; }
+      uint8_t kind = r.flags & FLAG_SETTING;
+      if (kind == FLAG_ENDMARK || kind == FLAG_SESSION) {   // end mark / session mark
+        if (r.t > meta.lastEndMarkT) meta.lastEndMarkT = r.t;
+        if (kind == FLAG_SESSION && r.t > lastSessT) lastSessT = r.t;
+        continue;
+      }
       if (r.flags & (FLAG_DELETED | FLAG_SCORE | FLAG_POS)) continue;
       lifetime++;
       if (r.t > lastShotT) lastShotT = r.t;
@@ -716,12 +726,13 @@ static void deleteLatest() {
   if (found >= 0) setDeleted(meta.baseIndex + found, 1, true);
 }
 
-static void addEndMark(uint32_t t) {
+static void addEndMark(uint32_t t, bool session = false) {   // session: "new session" (also a new end)
   ShotRec m;
   m.t = t;
   m.peak10 = 0;
   m.aim100 = 0;
-  m.flags = FLAG_ENDMARK | (timeExact ? 1 : 0);
+  m.flags = (session ? FLAG_SESSION : FLAG_ENDMARK) | (timeExact ? 1 : 0);
+  if (session && t > lastSessT) lastSessT = t;
   ShotDetail none;
   memset(&none, 0, sizeof(none));
   appendShot(m, none);
@@ -841,7 +852,7 @@ static void shotFeedback(bool stored) {
 //                          [0x02, u32 expectedTotal] = clear pod log if total matches
 //                          [0x04, u32 from, u16 count, u8 del] = mark arrows deleted (1) / restore (0)
 //                          [0x05, 0] = delete the newest arrow   [0x06, 0] = day counters to zero
-//                          [0x07, u32 time] = new end mark
+//                          [0x07, u32 time] = new end mark   [0x08, u32 time] = new session mark (2.4)
 //                          [0x09, 0] = calibration step 1: the bow is upright and level now (cant zero)
 //                          [0x0A, 0] = calibration step 2: the bow points at the ground now
 //                                      (sets the mounting point from the direction of the tilt)
@@ -939,6 +950,7 @@ static void updateInfo(bool notify) {
   b[11] = (timeExact ? 1 : 0) | (isActive ? 2 : 0) | (bowResting ? 4 : 0);
   b[12] = FW_VERSION;
   b[13] = FW_PATCH;
+  memcpy(b + 14, &lastSessT, 4);               // (2.4) last "new session" mark
   chInfo.write(b, 20);
   if (!notify) return;
   for (uint16_t c = 0; c < BLE_MAX_CONNECTION; c++)          // every connected phone / watch
@@ -994,7 +1006,7 @@ static void onCtrlWrite(uint16_t conn, BLECharacteristic *, uint8_t *data, uint1
   memcpy(&v, data + 1, 4);
   if (data[0] == 0x01) { dumpFrom = v; dumpConn = conn; dumpPending = true; }
   if (data[0] == 0x02) { clearExpect = v; clearPending = true; }
-  if ((data[0] >= 0x04 && data[0] <= 0x07) || (data[0] >= 0x09 && data[0] <= 0x0B) || data[0] == 0x0E || data[0] == 0x0F) {   // queue for loop(): no flash work in a callback
+  if ((data[0] >= 0x04 && data[0] <= 0x08) || (data[0] >= 0x09 && data[0] <= 0x0B) || data[0] == 0x0E || data[0] == 0x0F) {   // queue for loop(): no flash work in a callback
     uint8_t next = (opHead + 1) % 8;
     if (next == opTail) return;                // queue full, drop
     for (int i = 0; i < 20; i++) opQueue[opHead].b[i] = i < len ? data[i] : 0;
@@ -1040,6 +1052,10 @@ static void processOps() {
       case 0x06: resetDays(); break;           // [0x06, 0,0,0,0] day counters back to zero
       case 0x07:                               // [0x07, u32 time] new end from here on
         addEndMark(v > 1600000000UL ? v : nowEpoch());
+        saveMeta();
+        break;
+      case 0x08:                               // [0x08, u32 time] (2.4) new session from here on
+        addEndMark(v > 1600000000UL ? v : nowEpoch(), true);
         saveMeta();
         break;
       case 0x09:                               // [0x09, 0] calibration 1: bow upright and level

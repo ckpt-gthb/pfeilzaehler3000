@@ -347,7 +347,7 @@ function normalize(d) {
   if (!Array.isArray(d.shots)) throw new Error('no arrows in the file');
   const s = Object.assign({ arrows: 6, endGap: 100, sessGap: 45, dist: 18 }, d.settings || {});
   return { shots: d.shots.filter(x => x && typeof x.t === 'number'), scores: d.scores && typeof d.scores === 'object' ? d.scores : {},
-           endMarks: Array.isArray(d.endMarks) ? d.endMarks : [], settings: s,
+           endMarks: Array.isArray(d.endMarks) ? d.endMarks : [], sessMarks: Array.isArray(d.sessMarks) ? d.sessMarks : [], settings: s,
            hist: Array.isArray(d.hist) && d.hist.length ? d.hist : [{ from: 0, arrows: s.arrows, endGap: s.endGap }] };
 }
 function loadLocal() {
@@ -425,8 +425,9 @@ function analyse(db) {
   let end = null, prev = null;
   for (const x of live) {
     const cfg = setAt(x.t);
-    const marked = prev !== null && db.endMarks.some(m => m > prev && m <= x.t);
-    if (!end || x.t - prev > db.settings.sessGap * 60 || x.t - prev > cfg.endGap || marked) { end = { start: x.t, list: [] }; ends.push(end); }
+    const marked = prev !== null && (db.endMarks.some(m => m > prev && m <= x.t) || db.sessMarks.some(m => m > prev && m <= x.t));
+    // as on the phone page: an end is over after its last arrow, a long pause, "New end" or "New session"
+    if (!end || x.t - prev > db.settings.sessGap * 60 || x.t - prev > cfg.endGap || marked || end.list.length >= cfg.arrows) { end = { start: x.t, list: [] }; ends.push(end); }
     end.list.push(x); x.pos = end.list.length; x.end = end; prev = x.t;
   }
   // scores: saved for a start time inside the end (or up to 5 s before it)
@@ -903,7 +904,7 @@ async function exportText(name, text, type) {
 function reportHtml() {
   const f = fromDate().getTime() / 1000;
   const data = { shots: DB.shots.filter(x => x.t >= f).map(x => { const y = { i: x.i, t: x.t, peak: x.peak, aim: x.aim, flags: x.flags }; if (x.d) y.d = x.d; return y; }),
-                 scores: Object.fromEntries(Object.entries(DB.scores).filter(([k]) => +k >= f - 5)), endMarks: DB.endMarks.filter(m => m >= f), settings: DB.settings, hist: DB.hist };
+                 scores: Object.fromEntries(Object.entries(DB.scores).filter(([k]) => +k >= f - 5)), endMarks: DB.endMarks.filter(m => m >= f), sessMarks: DB.sessMarks.filter(m => m >= f), settings: DB.settings, hist: DB.hist };
   const json = JSON.stringify({ db: data, saved: SRC.kind === 'saved' ? SRC.at : Date.now(), lang: LANG, state: { tab: st.tab, key: st.key, from: st.from || firstDetailDay() } }).replace(/</g, '\\u003c');
   const src = (window.__pzReport ? PRISTINE.replace(/<script id="pz-report">[\s\S]*?<\/script>\n?/, '') : PRISTINE).replace(/ class="on"/, '');
   return src.replace('<script>', `<script id="pz-report">window.__pzReport = ${json};<\/script>\n<script>`);
